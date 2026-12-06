@@ -1,0 +1,17 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert');
+const source=fs.readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0];
+const store=new Map(),elements=new Map();
+const ctx=vm.createContext({console,Intl,Date,Math,Set,Map,Number,String,setTimeout:()=>0,clearTimeout:()=>{},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},document:{getElementById:id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id)},querySelectorAll:()=>[],addEventListener:()=>{}},window:{scrollTo:()=>{}}});
+vm.runInContext(source,ctx);
+const run=s=>vm.runInContext(s,ctx);
+assert.equal(run('balance("c")'),0);
+run(`save({customers:[{id:'c',name:'Demo',phone:'9999999999'}],transactions:[{id:'t',customerId:'c',type:'credit',amount:50000,date:daysFrom(-4),due:daysFrom(-1)}]})`);
+assert.equal(run('balance("c")'),50000);assert.equal(run('status(customer("c"))'),'Overdue');
+run(`save({...state,transactions:[...state.transactions,{id:'p',customerId:'c',type:'payment',amount:20000,date:today()}]})`);
+assert.equal(run('balance("c")'),30000);assert.equal(run('status(customer("c"))'),'Overdue');assert(run('reminderMessage(customer("c"))').includes('₹300'));
+assert.equal(JSON.parse(store.get('udhaar-sathi-v1')).transactions.length,2);
+run('search="demo"');assert.equal(run('filtered().length'),1);run('search="missing"');assert.equal(run('filtered().length'),0);
+run(`save({...state,transactions:[...state.transactions,{id:'p2',customerId:'c',type:'payment',amount:30000,date:today()}]})`);
+assert.equal(run('balance("c")'),0);assert.equal(run('status(customer("c"))'),'Paid');assert.equal(run('dueInfo("c").overdue'),false);
+assert.equal(run('esc("<script>")'),'&lt;script&gt;');
+console.log('PASS: balance, overdue, full settlement, storage serialization, search, personalized reminder and HTML escaping.');
